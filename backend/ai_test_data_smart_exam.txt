@@ -1,0 +1,61 @@
+# SMART-EXAM-GENERATOR-SYSTEM: TEST DATA SET (ARTIFICIAL INTELLIGENCE)
+# Document Type: Raw Text Context for Exam Generation Evaluation
+# Total Sections: 5 | Language: English
+
+---
+
+## SECTION 1: OVERVIEW OF ARTIFICIAL INTELLIGENCE (AI)
+Artificial Intelligence (AI) is a field of computer science concerned with the automation of intelligent behaviors. AI is the intelligence exhibited by any artificial system, typically applied to digital computers.
+
+The term "Artificial Intelligence" was first coined by John McCarthy in 1956 at the Dartmouth Conference. Today, AI has developed strongly and is divided into two main groups:
+1. Narrow AI (Weak AI): Designed and trained for a specific task (e.g., virtual assistant Siri, Netflix recommendation system, self-driving cars).
+2. General AI (Strong AI): A system capable of understanding, learning, and applying intelligence to any intellectual problem like a human. Currently, General AI remains at the research and theoretical level.
+
+---
+
+## SECTION 2: MACHINE LEARNING AND DEEP LEARNING
+Machine Learning (ML) is a subfield of AI, focusing on building systems that can learn from data without being explicitly programmed. There are three main machine learning methods:
+- Supervised Learning: The model is trained on a pre-labeled dataset (Labelled Data). Example: Spam email classification, house price prediction.
+- Unsupervised Learning: The model autonomously discovers hidden structures or clusters in unlabeled data. Example: Customer segmentation.
+- Reinforcement Learning: The model (Agent) learns to optimize behavior through trial and error to receive rewards or penalties from the environment. Example: AlphaGo chess-playing machine.
+
+Deep Learning (DL) is an advanced branch of Machine Learning, using multi-layer artificial neural networks (Deep Neural Networks) to simulate the workings of the human brain, enabling the processing of massive unstructured datasets such as images, audio, and text.
+
+---
+
+## SECTION 3: NATURAL LANGUAGE PROCESSING (NLP) & GENERATIVE AI
+Natural Language Processing (NLP) is an interdisciplinary field between computer science, artificial intelligence, and linguistics, enabling computers to understand, analyze, and translate human language. Common applications include: machine translation (Google Translate), sentiment analysis, and chatbots.
+
+The introduction of the Transformer architecture (with the Attention mechanism) in 2017 by Google researchers created a major revolution, laying the foundation for Generative AI and Large Language Models (LLMs). These models (such as GPT-4, Gemini, Claude) can autonomously generate new content including text, images, programming code, and audio of quality comparable to human-created output based on prompt commands.
+
+---
+
+## SECTION 4: AI CHALLENGES AND ETHICS
+The rapid development of AI brings significant benefits but also comes with serious ethical and social challenges:
+1. Algorithmic Bias: AI learns from historical data, so if the input data contains biases related to gender, race, or religion, the AI model will reproduce and amplify these biases.
+2. Data Privacy: Collecting billions of user data points to train models without explicit consent seriously violates privacy rights.
+3. Hallucination: LLM models sometimes generate completely false information that is presented in a highly logical and confident manner, leading to the risk of spreading fake news.
+4. Job Displacement: AI automation has the potential to replace a large number of workers in industries such as customer service, data entry, translation, and even entry-level programming.
+
+---
+
+## SECTION 5: EXERCISES AND SUGGESTED QUESTIONS FOR THE GENERATOR SYSTEM
+Based on the above text, the `smart-exam-generator-system` can be used to generate multiple-choice or essay questions as follows:
+
+*Sample multiple-choice questions:*
+Question 1: In what year and by whom was the term "Artificial Intelligence" first introduced?
+A. 1950 - Alan Turing
+B. 1956 - John McCarthy
+C. 1969 - Marvin Minsky
+D. 2017 - Google Team
+(Correct answer: B)
+
+Question 2: Which machine learning method uses pre-labeled data (Labelled Data)?
+A. Unsupervised Learning
+B. Reinforcement Learning
+C. Supervised Learning
+D. Deep Learning
+(Correct answer: C)
+
+*Sample essay question:*
+Question 3: Analyze the "Hallucination" phenomenon in Large Language Models (LLMs) and explain its harmful effects on end users.
