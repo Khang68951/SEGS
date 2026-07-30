@@ -1,9 +1,10 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 
 export interface DefaultSettings {
     questionCount: number;
+    mode: "theory" | "formula_practice";
     types: {
         multipleChoice: boolean;
         shortAnswer: boolean;
@@ -13,12 +14,98 @@ export interface DefaultSettings {
 
 const DEFAULT_SETTINGS: DefaultSettings = {
     questionCount: 20,
+    mode: "theory",
     types: {
         multipleChoice: true,
         shortAnswer: false,
         fillInTheBlank: false,
     },
 };
+
+const SETTINGS_STORAGE_KEY = "segs-defaults";
+const SETTINGS_CHANGE_EVENT = "segs-defaults-change";
+
+let cachedSettingsRaw: string | null | undefined;
+let cachedSettings: DefaultSettings = DEFAULT_SETTINGS;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+function parseStoredSettings(raw: string | null): DefaultSettings {
+    if (!raw) return DEFAULT_SETTINGS;
+
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        if (!isRecord(parsed)) return DEFAULT_SETTINGS;
+
+        const parsedTypes = isRecord(parsed.types) ? parsed.types : {};
+        const rawQuestionCount = parsed.questionCount;
+        const questionCount = typeof rawQuestionCount === "number" && Number.isFinite(rawQuestionCount)
+            ? Math.max(1, Math.min(30, rawQuestionCount))
+            : DEFAULT_SETTINGS.questionCount;
+
+        return {
+            questionCount,
+            mode: parsed.mode === "formula_practice" ? "formula_practice" : "theory",
+            types: {
+                multipleChoice: typeof parsedTypes.multipleChoice === "boolean"
+                    ? parsedTypes.multipleChoice
+                    : DEFAULT_SETTINGS.types.multipleChoice,
+                shortAnswer: typeof parsedTypes.shortAnswer === "boolean"
+                    ? parsedTypes.shortAnswer
+                    : DEFAULT_SETTINGS.types.shortAnswer,
+                fillInTheBlank: typeof parsedTypes.fillInTheBlank === "boolean"
+                    ? parsedTypes.fillInTheBlank
+                    : DEFAULT_SETTINGS.types.fillInTheBlank,
+            },
+        };
+    } catch {
+        return DEFAULT_SETTINGS;
+    }
+}
+
+function getSettingsSnapshot(): DefaultSettings {
+    let raw: string | null;
+    try {
+        raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    } catch {
+        return DEFAULT_SETTINGS;
+    }
+
+    if (raw !== cachedSettingsRaw) {
+        cachedSettingsRaw = raw;
+        cachedSettings = parseStoredSettings(raw);
+    }
+
+    return cachedSettings;
+}
+
+function getServerSettingsSnapshot(): DefaultSettings {
+    return DEFAULT_SETTINGS;
+}
+
+function subscribeToSettings(onStoreChange: () => void) {
+    const handleStorage = (event: StorageEvent) => {
+        if (event.key === SETTINGS_STORAGE_KEY || event.key === null) {
+            onStoreChange();
+        }
+    };
+    const handleLocalChange = () => onStoreChange();
+
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener(SETTINGS_CHANGE_EVENT, handleLocalChange);
+
+    return () => {
+        window.removeEventListener("storage", handleStorage);
+        window.removeEventListener(SETTINGS_CHANGE_EVENT, handleLocalChange);
+    };
+}
+
+function persistSettings(settings: DefaultSettings) {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    window.dispatchEvent(new Event(SETTINGS_CHANGE_EVENT));
+}
 
 interface SettingsContextType {
     defaults: DefaultSettings;
@@ -33,43 +120,23 @@ const SettingsContext = createContext<SettingsContextType>({
 });
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
-    const [defaults, setDefaults] = useState<DefaultSettings>(DEFAULT_SETTINGS);
-
-    // Load from localStorage on mount
-    useEffect(() => {
-        try {
-            const stored = localStorage.getItem("segs-defaults");
-            if (stored) {
-                const parsed = JSON.parse(stored);
-                setDefaults({
-                    questionCount: parsed.questionCount ?? DEFAULT_SETTINGS.questionCount,
-                    types: {
-                        multipleChoice: parsed.types?.multipleChoice ?? DEFAULT_SETTINGS.types.multipleChoice,
-                        shortAnswer: parsed.types?.shortAnswer ?? DEFAULT_SETTINGS.types.shortAnswer,
-                        fillInTheBlank: parsed.types?.fillInTheBlank ?? DEFAULT_SETTINGS.types.fillInTheBlank,
-                    },
-                });
-            }
-        } catch {
-            // If localStorage is corrupted, keep defaults
-        }
-    }, []);
-
-    // Persist to localStorage on change
-    useEffect(() => {
-        localStorage.setItem("segs-defaults", JSON.stringify(defaults));
-    }, [defaults]);
+    const defaults = useSyncExternalStore(
+        subscribeToSettings,
+        getSettingsSnapshot,
+        getServerSettingsSnapshot
+    );
 
     const updateDefaults = useCallback((partial: Partial<DefaultSettings>) => {
-        setDefaults((prev) => ({
-            ...prev,
+        const current = getSettingsSnapshot();
+        persistSettings({
+            ...current,
             ...partial,
-            types: partial.types ? { ...prev.types, ...partial.types } : prev.types,
-        }));
+            types: partial.types ? { ...current.types, ...partial.types } : current.types,
+        });
     }, []);
 
     const resetDefaults = useCallback(() => {
-        setDefaults(DEFAULT_SETTINGS);
+        persistSettings(DEFAULT_SETTINGS);
     }, []);
 
     return (

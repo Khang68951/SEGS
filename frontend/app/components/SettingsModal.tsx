@@ -60,8 +60,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                         <button
                             onClick={() => setTheme("light")}
                             className={`flex-1 flex items-center justify-center gap-2 p-3 rounded-xl border text-sm font-medium transition-all active:scale-98 ${theme === "light"
-                                    ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
-                                    : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
+                                ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
+                                : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
                                 }`}
                         >
                             <Sun className="h-4 w-4" />
@@ -70,8 +70,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                         <button
                             onClick={() => setTheme("dark")}
                             className={`flex-1 flex items-center justify-center gap-2 p-3 rounded-xl border text-sm font-medium transition-all active:scale-98 ${theme === "dark"
-                                    ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
-                                    : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
+                                ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
+                                : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
                                 }`}
                         >
                             <Moon className="h-4 w-4" />
@@ -89,8 +89,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                         <button
                             onClick={() => setLanguage("en")}
                             className={`flex-1 p-3 rounded-xl border text-sm font-medium transition-all active:scale-98 ${language === "en"
-                                    ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
-                                    : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
+                                ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
+                                : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
                                 }`}
                         >
                             {t("settings.english")}
@@ -98,8 +98,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                         <button
                             onClick={() => setLanguage("vi")}
                             className={`flex-1 p-3 rounded-xl border text-sm font-medium transition-all active:scale-98 ${language === "vi"
-                                    ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
-                                    : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
+                                ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
+                                : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
                                 }`}
                         >
                             {t("settings.vietnamese")}
@@ -159,8 +159,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                         <div className="grid grid-cols-1 gap-2">
                             <label
                                 className={`flex items-center justify-between border rounded-xl p-3 cursor-pointer transition-all active:scale-98 ${defaults.types.multipleChoice
-                                        ? "border-indigo-500/50 bg-indigo-500/10 text-[var(--color-text-primary)]"
-                                        : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
+                                    ? "border-indigo-500/50 bg-indigo-500/10 text-[var(--color-text-primary)]"
+                                    : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
                                     }`}
                             >
                                 <span className="text-xs font-medium">{t("config.multipleChoice")}</span>
@@ -173,8 +173,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                             </label>
                             <label
                                 className={`flex items-center justify-between border rounded-xl p-3 cursor-pointer transition-all active:scale-98 ${defaults.types.fillInTheBlank
-                                        ? "border-indigo-500/50 bg-indigo-500/10 text-[var(--color-text-primary)]"
-                                        : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
+                                    ? "border-indigo-500/50 bg-indigo-500/10 text-[var(--color-text-primary)]"
+                                    : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
                                     }`}
                             >
                                 <span className="text-xs font-medium">{t("config.fillInBlank")}</span>
@@ -187,8 +187,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                             </label>
                             <label
                                 className={`flex items-center justify-between border rounded-xl p-3 cursor-pointer transition-all active:scale-98 ${defaults.types.shortAnswer
-                                        ? "border-indigo-500/50 bg-indigo-500/10 text-[var(--color-text-primary)]"
-                                        : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
+                                    ? "border-indigo-500/50 bg-indigo-500/10 text-[var(--color-text-primary)]"
+                                    : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
                                     }`}
                             >
                                 <span className="text-xs font-medium">{t("config.shortAnswer")}</span>
@@ -199,6 +199,33 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                     className="rounded border-gray-600 text-indigo-600 focus:ring-indigo-600"
                                 />
                             </label>
+                        </div>
+                    </div>
+
+                    {/* Default Generation Mode */}
+                    <div className="space-y-2">
+                        <span className="text-xs text-[var(--color-text-secondary)]">
+                            {t("settings.defaultMode")}
+                        </span>
+                        <div className="flex gap-3">
+                            <button
+                                onClick={() => updateDefaults({ mode: "theory" })}
+                                className={`flex-1 p-3 rounded-xl border text-sm font-medium transition-all active:scale-98 ${defaults.mode === "theory"
+                                    ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
+                                    : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
+                                    }`}
+                            >
+                                {t("config.modeTheory")}
+                            </button>
+                            <button
+                                onClick={() => updateDefaults({ mode: "formula_practice" })}
+                                className={`flex-1 p-3 rounded-xl border text-sm font-medium transition-all active:scale-98 ${defaults.mode === "formula_practice"
+                                    ? "border-indigo-500 bg-indigo-500/10 text-indigo-400"
+                                    : "border-[var(--color-text-muted)]/20 text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]/40"
+                                    }`}
+                            >
+                                {t("config.modeFormula")}
+                            </button>
                         </div>
                     </div>
                 </div>

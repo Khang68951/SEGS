@@ -1,7 +1,40 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 import { Language, TranslationKey, getTranslation } from "../i18n/translations";
+
+const LANGUAGE_STORAGE_KEY = "segs-language";
+const LANGUAGE_CHANGE_EVENT = "segs-language-change";
+
+function getLanguageSnapshot(): Language {
+    try {
+        const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+        return stored === "vi" ? "vi" : "en";
+    } catch {
+        return "en";
+    }
+}
+
+function getServerLanguageSnapshot(): Language {
+    return "en";
+}
+
+function subscribeToLanguage(onStoreChange: () => void) {
+    const handleStorage = (event: StorageEvent) => {
+        if (event.key === LANGUAGE_STORAGE_KEY || event.key === null) {
+            onStoreChange();
+        }
+    };
+    const handleLocalChange = () => onStoreChange();
+
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener(LANGUAGE_CHANGE_EVENT, handleLocalChange);
+
+    return () => {
+        window.removeEventListener("storage", handleStorage);
+        window.removeEventListener(LANGUAGE_CHANGE_EVENT, handleLocalChange);
+    };
+}
 
 interface LanguageContextType {
     language: Language;
@@ -16,19 +49,19 @@ const LanguageContext = createContext<LanguageContextType>({
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-    const [language, setLanguageState] = useState<Language>("en");
+    const language = useSyncExternalStore(
+        subscribeToLanguage,
+        getLanguageSnapshot,
+        getServerLanguageSnapshot
+    );
 
     useEffect(() => {
-        const stored = localStorage.getItem("segs-language") as Language | null;
-        if (stored === "en" || stored === "vi") {
-            setLanguageState(stored);
-        }
-    }, []);
+        document.documentElement.lang = language;
+    }, [language]);
 
     const setLanguage = useCallback((lang: Language) => {
-        setLanguageState(lang);
-        localStorage.setItem("segs-language", lang);
-        document.documentElement.setAttribute("lang", lang === "vi" ? "vi" : "en");
+        localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
+        window.dispatchEvent(new Event(LANGUAGE_CHANGE_EVENT));
     }, []);
 
     const t = useCallback(

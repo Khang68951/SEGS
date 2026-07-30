@@ -1,0 +1,264 @@
+# FORMULA PRACTICE — TEST DATA FOR SMART EXAM GENERATOR
+# Subject Areas: Algebra, Geometry, Physics, Chemistry, Statistics, Trigonometry
+# Total Formula Groups: 6
+
+---
+
+## SECTION 1: BASIC ALGEBRA FORMULAS
+
+### Formula 1: Quadratic Formula
+For a quadratic equation in the form ax² + bx + c = 0, the solutions are:
+x = (-b ± √(b² - 4ac)) / (2a)
+Where:
+  a, b, c = coefficients (real numbers, a ≠ 0)
+  The discriminant D = b² - 4ac determines:
+    - D > 0 → two distinct real roots
+    - D = 0 → one repeated real root
+    - D < 0 → two complex conjugate roots
+
+### Formula 2: Slope of a Line
+Given two points (x₁, y₁) and (x₂, y₂):
+m = (y₂ - y₁) / (x₂ - x₁)
+Where m = slope (rise over run).
+
+### Formula 3: Equation of a Line (Slope-Intercept Form)
+y = mx + b
+Where:
+  m = slope
+  b = y-intercept (the point where the line crosses the y-axis)
+
+### Formula 4: Distance Between Two Points
+d = √[(x₂ - x₁)² + (y₂ - y₁)²]
+This is derived from the Pythagorean theorem.
+
+### Formula 5: Arithmetic Sequence (nth Term)
+aₙ = a₁ + (n - 1) × d
+Where:
+  aₙ = nth term
+  a₁ = first term
+  n = term position
+  d = common difference
+
+### Formula 6: Sum of Arithmetic Series
+Sₙ = (n / 2) × (a₁ + aₙ)
+Or equivalently: Sₙ = (n / 2) × [2a₁ + (n - 1)d]
+
+---
+
+## SECTION 2: GEOMETRY FORMULAS
+
+### Formula 7: Area of a Circle
+A = π × r²
+Where:
+  A = area
+  r = radius
+  π ≈ 3.14159
+
+### Formula 8: Circumference of a Circle
+C = 2 × π × r
+This gives the perimeter/distance around a circle.
+
+### Formula 9: Pythagorean Theorem
+In a right triangle with legs a and b and hypotenuse c:
+a² + b² = c²
+The hypotenuse is always the longest side, opposite the right angle.
+
+### Formula 10: Area of a Triangle
+A = (1/2) × b × h
+Where:
+  b = base length
+  h = height (perpendicular to the base)
+
+### Formula 11: Volume of a Rectangular Prism
+V = l × w × h
+Where l = length, w = width, h = height.
+
+### Formula 12: Volume of a Sphere
+V = (4/3) × π × r³
+
+### Formula 13: Surface Area of a Sphere
+SA = 4 × π × r²
+
+### Formula 14: Volume of a Cylinder
+V = π × r² × h
+Where r = radius of base, h = height.
+
+---
+
+## SECTION 3: BASIC PHYSICS FORMULAS
+
+### Formula 15: Newton's Second Law of Motion
+F = m × a
+Where:
+  F = force (in Newtons, N)
+  m = mass (in kilograms, kg)
+  a = acceleration (in m/s²)
+
+### Formula 16: Velocity (Constant Acceleration)
+v = u + a × t
+Where:
+  v = final velocity (m/s)
+  u = initial velocity (m/s)
+  a = acceleration (m/s²)
+  t = time (seconds)
+
+### Formula 17: Distance with Constant Acceleration
+s = u × t + (1/2) × a × t²
+Where s = displacement/distance traveled.
+
+### Formula 18: Kinetic Energy
+KE = (1/2) × m × v²
+Where:
+  KE = kinetic energy (in Joules, J)
+  m = mass (kg)
+  v = velocity (m/s)
+
+### Formula 19: Gravitational Potential Energy
+PE = m × g × h
+Where:
+  PE = potential energy (Joules)
+  m = mass (kg)
+  g = gravitational acceleration (9.8 m/s² on Earth)
+  h = height above reference point (meters)
+
+### Formula 20: Ohm's Law
+V = I × R
+Where:
+  V = voltage (Volts)
+  I = current (Amperes)
+  R = resistance (Ohms, Ω)
+
+### Formula 21: Electric Power
+P = V × I
+Or equivalently: P = I² × R = V² / R
+Where P = power (Watts).
+
+### Formula 22: Wave Speed
+v = f × λ
+Where:
+  v = wave speed (m/s)
+  f = frequency (Hz)
+  λ = wavelength (m)
+
+### Formula 23: Density
+ρ = m / V
+Where:
+  ρ (rho) = density (kg/m³)
+  m = mass (kg)
+  V = volume (m³)
+
+---
+
+## SECTION 4: BASIC CHEMISTRY & GAS LAWS
+
+### Formula 24: Ideal Gas Law
+PV = nRT
+Where:
+  P = pressure (atm)
+  V = volume (liters)
+  n = number of moles
+  R = gas constant (0.0821 L·atm/mol·K)
+  T = temperature (Kelvin)
+
+### Formula 25: Molarity (Concentration)
+M = n / V
+Where:
+  M = molarity (mol/L)
+  n = moles of solute
+  V = volume of solution (liters)
+
+### Formula 26: Number of Moles
+n = m / M
+Where:
+  n = number of moles
+  m = mass of substance (grams)
+  M = molar mass (g/mol)
+
+### Formula 27: pH of a Solution
+pH = -log₁₀[H⁺]
+Where [H⁺] = concentration of hydrogen ions (mol/L).
+
+### Formula 28: Boyle's Law (Constant Temperature)
+P₁ × V₁ = P₂ × V₂
+Pressure and volume are inversely proportional at constant temperature.
+
+---
+
+## SECTION 5: STATISTICS & PROBABILITY FORMULAS
+
+### Formula 29: Mean (Arithmetic Average)
+Mean = (x₁ + x₂ + ... + xₙ) / n
+Where n = number of data points.
+
+### Formula 30: Standard Deviation (Population)
+σ = √[Σ(xᵢ - μ)² / n]
+Where:
+  σ (sigma) = population standard deviation
+  μ (mu) = population mean
+  xᵢ = each individual data point
+  n = population size
+
+### Formula 31: Probability of an Event
+P(A) = (Number of favorable outcomes) / (Total number of possible outcomes)
+0 ≤ P(A) ≤ 1
+
+### Formula 32: Compound Probability (Independent Events)
+P(A and B) = P(A) × P(B)
+When events A and B are independent.
+
+### Formula 33: Z-Score
+z = (x - μ) / σ
+Where:
+  x = observed value
+  μ = mean
+  σ = standard deviation
+
+---
+
+## SECTION 6: TRIGONOMETRY FORMULAS
+
+### Formula 34: Sine, Cosine, Tangent (SOH-CAH-TOA)
+In a right triangle:
+  sin(θ) = opposite / hypotenuse
+  cos(θ) = adjacent / hypotenuse
+  tan(θ) = opposite / adjacent
+
+### Formula 35: Law of Sines
+For any triangle with sides a, b, c and opposite angles A, B, C:
+a / sin(A) = b / sin(B) = c / sin(C)
+
+### Formula 36: Law of Cosines
+c² = a² + b² - 2ab × cos(C)
+Used to find the third side of a triangle when two sides and the included angle are known.
+
+### Formula 37: Area of a Triangle (Using Sine)
+A = (1/2) × a × b × sin(C)
+Where a and b are two sides, and C is the included angle.
+
+### Formula 38: Basic Trigonometric Identity
+sin²(θ) + cos²(θ) = 1
+This is the fundamental Pythagorean identity valid for all angles θ.
+
+---
+
+## SECTION 7: SAMPLE FORMULA-BASED EXERCISES
+
+*Example Exercise Type 1 — Plug-in Values:*
+A car accelerates from rest (u = 0 m/s) at 3 m/s² for 8 seconds. Using the formula v = u + a × t, find the final velocity.
+Solution: v = 0 + 3 × 8 = 24 m/s
+
+*Example Exercise Type 2 — Rearrange the Formula:*
+A right triangle has a hypotenuse of 13 cm and one leg of 5 cm. Use a² + b² = c² to find the length of the other leg.
+Solution: b = √(c² - a²) = √(13² - 5²) = √(169 - 25) = √144 = 12 cm
+
+*Example Exercise Type 3 — Identify the Correct Formula:*
+A student needs to find the area of a circle with radius 7 cm. Which formula should they use?
+Answer: A = π × r² → A = π × 7² = π × 49 ≈ 153.94 cm²
+
+*Example Exercise Type 4 — Multi-Step Application:*
+A ball of mass 2 kg is dropped from a height of 10 m. Using PE = m × g × h and KE = (1/2) × m × v²:
+a) Calculate its initial potential energy (g = 9.8 m/s²).
+b) If all PE converts to KE just before hitting the ground, find the velocity.
+Solution:
+a) PE = 2 × 9.8 × 10 = 196 J
+b) 196 = (1/2) × 2 × v²  →  196 = v²  →  v = √196 = 14 m/s

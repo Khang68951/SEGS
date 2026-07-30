@@ -10,39 +10,51 @@ import {
   XCircle,
   AlertTriangle,
   ChevronRight,
-  ArrowRight,
   Lock,
   Edit3,
   Trash2,
-  Eye,
   BookOpen,
   Download,
   Sparkles,
   RefreshCw,
-  Play,
   Check,
-  HelpCircle,
   FileCode,
   FileCheck,
   User,
   GraduationCap
 } from "lucide-react";
 import { mockDocuments } from "./mockData";
-import { Question, SourceParagraph, MockDocument, ExamConfig, AppState, WorkspaceRole, QuizStatus } from "./types";
+import {
+  ApiQuestion,
+  GenerateQuizResponse,
+  Question,
+  SourceParagraph,
+  MockDocument,
+  ExamConfig,
+  AppState,
+  WorkspaceRole,
+  QuizStatus,
+} from "./types";
 import SettingsModal from "./components/SettingsModal";
-import { useTheme } from "./context/ThemeContext";
 import { useLanguage } from "./context/LanguageContext";
 import { useSettings } from "./context/SettingsContext";
 
 // --- Flask API Configuration ---
 const API_BASE = "http://localhost:5000";
+const ANALYSIS_STEPS = [
+  { title: "Extracting Source Text", desc: "Reading supported files and preserving their filenames." },
+  { title: "Building Citable Segments", desc: "Creating stable source IDs for the exact context sent to the model." },
+  { title: "Generating Draft Questions", desc: "Requesting questions, answers, and verbatim supporting evidence." },
+  { title: "Checking Evidence Links", desc: "Matching every citation and quote against the extracted source text." },
+  { title: "Preparing Review Workspace", desc: "Quarantining items that require educator review." },
+];
 
 /**
  * Map a Flask API question to the frontend Question format.
  * Flask uses: { id, type, question, options: {A,B,C,D}, correct_answer, explanation }
  * Frontend expects: { id, type, questionText, options: string[], correctAnswer, citation, explanation }
  */
-function mapFlaskQuestionToFrontend(q: any, idx: number): Question {
+function mapFlaskQuestionToFrontend(q: ApiQuestion, idx: number): Question {
   // Map question type from Flask format to frontend format
   const typeMap: Record<string, Question["type"]> = {
     "multiple_choice": "multiple-choice",
@@ -52,35 +64,58 @@ function mapFlaskQuestionToFrontend(q: any, idx: number): Question {
 
   // Map options from {A: "...", B: "...", ...} to string[]
   let options: string[] | undefined;
+  let optionMap: Record<string, string> | undefined;
   if (q.options && typeof q.options === "object" && !Array.isArray(q.options)) {
-    const sortedKeys = Object.keys(q.options).sort();
-    options = sortedKeys.map((key) => q.options[key]);
+    optionMap = q.options;
+    const sortedKeys = Object.keys(optionMap).sort();
+    options = sortedKeys.map((key) => optionMap?.[key] ?? "");
+  } else if (Array.isArray(q.options)) {
+    options = q.options;
   }
+
+  const rawCorrectAnswer = q.correct_answer || q.correctAnswer || "";
+  const answerKey = rawCorrectAnswer.trim().toUpperCase();
+  const keyedAnswer = optionMap?.[answerKey];
+  const indexedAnswer = options && /^[A-D]$/.test(answerKey)
+    ? options[answerKey.charCodeAt(0) - 65]
+    : undefined;
+  const evidence = (q.evidence || []).map((item) => ({
+    sourceId: item.source_id || "",
+    quote: item.quote || "",
+    sourceFile: item.source_file,
+    verified: item.verified === true,
+    reason: item.reason,
+  }));
+  const groundingStatus = q.grounding_status || "needs_review";
 
   return {
     id: q.id?.toString() || `gen-q${idx + 1}`,
-    type: typeMap[q.type] || "multiple-choice",
+    type: typeMap[q.type || ""] || "multiple-choice",
     questionText: q.question || q.questionText || "",
     options: options,
-    correctAnswer: q.correct_answer || q.correctAnswer || "",
-    citation: q.citation || `P${idx + 1}`,
+    correctAnswer: keyedAnswer || indexedAnswer || rawCorrectAnswer,
+    citation: q.citation || evidence[0]?.sourceId || "",
     explanation: q.explanation || "",
-    outOfBounds: false,
-    curriculumAligned: true,
+    evidence,
+    groundingStatus,
+    groundingReason: q.grounding_reason || "This question has not passed the evidence checks.",
+    citationVerified: q.citation_verified === true,
+    schemaValid: q.schema_valid === true,
+    outOfBounds: q.out_of_bounds ?? groundingStatus !== "evidence_linked",
+    curriculumAligned: groundingStatus === "evidence_linked",
   };
 }
 
 export default function Home() {
   // Contexts
-  const { theme } = useTheme();
   const { t } = useLanguage();
   const { defaults } = useSettings();
 
   // App States
   const [appState, setAppState] = useState<AppState>("upload");
   const [selectedDoc, setSelectedDoc] = useState<MockDocument | null>(null);
-  const [customFile, setCustomFile] = useState<{ name: string; size: string } | null>(null);
-  const [customFileObject, setCustomFileObject] = useState<File | null>(null);
+  const [customFiles, setCustomFiles] = useState<{ name: string; size: string }[]>([]);
+  const [customFileObjects, setCustomFileObjects] = useState<File[]>([]);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   // Configuration State (initialized from defaults)
@@ -88,6 +123,7 @@ export default function Home() {
     questionCount: defaults.questionCount,
     difficulty: "medium",
     strictness: "absolute-grounded",
+    mode: defaults.mode,
     types: {
       multipleChoice: defaults.types.multipleChoice,
       shortAnswer: defaults.types.shortAnswer,
@@ -98,7 +134,10 @@ export default function Home() {
   // Analyzing State Simulation
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [analysisLogs, setAnalysisLogs] = useState<string[]>([]);
-  const [analysisStep, setAnalysisStep] = useState(0);
+  const analysisStep = Math.min(
+    Math.floor((analysisProgress / 100) * ANALYSIS_STEPS.length),
+    ANALYSIS_STEPS.length - 1,
+  );
   const logsEndRef = useRef<HTMLDivElement>(null);
 
   // Workspace State
@@ -116,27 +155,33 @@ export default function Home() {
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Question | null>(null);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
-
-  // --- Mock Analysis Steps ---
-  const analysisSteps = [
-    { title: "Ingesting Document Tokens", desc: "Parsing file bytes and extracting raw UTF-8 text structure." },
-    { title: "Indexing Context Boundaries", desc: "Hashing paragraphs and locking attention vector spaces." },
-    { title: "Generation Audit Constraints", desc: "Setting temperature coordinates to 0.0 and locking token probability weights." },
-    { title: "Strict Fact Bounding Checks", desc: "Auditing knowledge grounding queries to eliminate hallucination vectors." },
-    { title: "Formatting Assessment Paper", desc: "Compiling multiple-choice, fill-in-the-blanks, and answer keys." }
-  ];
+  const studentQuestions = useMemo(
+    () => questions.filter((question) => !question.outOfBounds),
+    [questions],
+  );
 
   // --- Handlers & Actions ---
   const handleSelectMockDoc = (docId: string) => {
     const doc = mockDocuments.find(d => d.id === docId);
     if (doc) {
-      setSelectedDoc(doc);
-      setQuestions(JSON.parse(JSON.stringify(doc.questions))); // Deep clone
+      const demoQuestions = doc.questions.map((question) => ({
+        ...question,
+        groundingStatus: "not_checked" as const,
+        groundingReason: question.outOfBounds
+          ? "Preset demo item marked for educator review."
+          : "Preset demo item; it has not passed the live server evidence check.",
+        citationVerified: false,
+        curriculumAligned: false,
+      }));
+      const demoDocument = { ...doc, questions: demoQuestions };
+      setSelectedDoc(demoDocument);
+      setQuestions(demoQuestions);
       // Sync config with user's default settings from SettingsContext
       setConfig({
         questionCount: defaults.questionCount,
         difficulty: "medium",
         strictness: "absolute-grounded",
+        mode: defaults.mode,
         types: {
           multipleChoice: defaults.types.multipleChoice,
           shortAnswer: defaults.types.shortAnswer,
@@ -148,45 +193,86 @@ export default function Home() {
   };
 
   const handleCustomFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setCustomFile({ name: file.name, size: `${(file.size / 1024 / 1024).toFixed(2)} MB` });
-      setCustomFileObject(file);
-      // Build a placeholder document based on the uploaded file name
-      const placeholderDoc: MockDocument = {
-        id: "custom-doc",
-        title: file.name.replace(/\.[^/.]+$/, ""),
-        description: `Custom uploaded file to be analyzed by the Gemini AI Flask backend.`,
-        fileName: file.name,
-        fileSize: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
-        paragraphs: [],
-        questions: []
-      };
-      setSelectedDoc(placeholderDoc);
-      // Sync config with user's default settings from SettingsContext
-      setConfig({
-        questionCount: defaults.questionCount,
-        difficulty: "medium",
-        strictness: "absolute-grounded",
-        types: {
-          multipleChoice: defaults.types.multipleChoice,
-          shortAnswer: defaults.types.shortAnswer,
-          fillInTheBlank: defaults.types.fillInTheBlank,
-        },
-      });
-      setAppState("config");
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const MAX_PER_FILE = 25 * 1024 * 1024;   // 25 MB
+    const MAX_TOTAL = 500 * 1024 * 1024;      // 500 MB
+
+    // Check per-file size
+    const oversized = Array.from(files).filter(f => f.size > MAX_PER_FILE);
+    if (oversized.length > 0) {
+      alert(
+        `The following file(s) exceed the 25 MB per-file limit:\n` +
+        oversized.map(f => `${f.name} (${(f.size / 1024 / 1024).toFixed(1)} MB)`).join("\n") +
+        `\n\nPlease reduce file sizes and try again.`
+      );
+      e.target.value = ""; // reset input
+      return;
     }
+
+    // Check total size
+    const totalSize = Array.from(files).reduce((sum, f) => sum + f.size, 0);
+    if (totalSize > MAX_TOTAL) {
+      alert(
+        `Total upload size (${(totalSize / 1024 / 1024).toFixed(1)} MB) exceeds the 500 MB limit.\n` +
+        `Please reduce the total size and try again.`
+      );
+      e.target.value = ""; // reset input
+      return;
+    }
+
+    const fileList = Array.from(files);
+    const fileInfos = fileList.map(f => ({
+      name: f.name,
+      size: `${(f.size / 1024 / 1024).toFixed(2)} MB`
+    }));
+
+    setCustomFiles(fileInfos);
+    setCustomFileObjects(fileList);
+
+    // Build a placeholder document listing all uploaded files
+    const totalSizeStr = `${(totalSize / 1024 / 1024).toFixed(2)} MB`;
+    const placeholderDoc: MockDocument = {
+      id: "custom-doc",
+      title: fileList.map(f => f.name.replace(/\.[^/.]+$/, "")).join(", "),
+      description: `${fileList.length} file(s) uploaded — to be analyzed by the Gemini AI Flask backend.`,
+      fileName: fileList.map(f => f.name).join(", "),
+      fileSize: totalSizeStr,
+      paragraphs: [],
+      questions: []
+    };
+    setSelectedDoc(placeholderDoc);
+    // Sync config with user's default settings from SettingsContext
+    setConfig({
+      questionCount: defaults.questionCount,
+      difficulty: "medium",
+      strictness: "absolute-grounded",
+      mode: defaults.mode,
+      types: {
+        multipleChoice: defaults.types.multipleChoice,
+        shortAnswer: defaults.types.shortAnswer,
+        fillInTheBlank: defaults.types.fillInTheBlank,
+      },
+    });
+    setAppState("config");
   };
 
   const handleStartAnalysis = async () => {
+    const hasQuestionType = Object.values(config.types).some(Boolean);
+    if (!hasQuestionType) {
+      alert("Select at least one question format before generating.");
+      return;
+    }
+
     setAppState("analyzing");
     setAnalysisProgress(0);
-    setAnalysisStep(0);
 
-    if (selectedDoc?.id === "custom-doc" && customFileObject) {
+    if (selectedDoc?.id === "custom-doc" && customFileObjects.length > 0) {
       setAnalysisLogs([
         `[SYSTEM] Contacting Flask backend at ${API_BASE}...`,
-        `[SYSTEM] Source: ${customFileObject.name} (${(customFileObject.size / 1024).toFixed(1)} KB)`,
+        `[SYSTEM] Source: ${customFileObjects.length} file(s) — ${customFileObjects.map(f => f.name).join(", ")} (${(customFileObjects.reduce((s, f) => s + f.size, 0) / 1024).toFixed(1)} KB total)`,
+        config.mode === "formula_practice" ? "[MODE] Formula Practice mode — generating formula application exercises." : "[MODE] Theory mode — generating knowledge-based questions.",
         "[SYSTEM] Uploading file bytes to Gemini AI backend..."
       ]);
 
@@ -200,8 +286,11 @@ export default function Home() {
 
       try {
         const formData = new FormData();
-        formData.append("file", customFileObject);
+        customFileObjects.forEach((file) => {
+          formData.append("files", file);
+        });
         formData.append("question_count", config.questionCount.toString());
+        formData.append("mode", config.mode);
 
         // Map question types from frontend config to Flask API format
         const flaskTypes: string[] = [];
@@ -215,7 +304,7 @@ export default function Home() {
           body: formData,
         });
 
-        const data = await response.json();
+        const data = await response.json() as GenerateQuizResponse;
 
         if (!response.ok || !data.success) {
           throw new Error(data.error || `Server returned error status: ${response.status}`);
@@ -223,33 +312,47 @@ export default function Home() {
 
         clearInterval(progressInterval);
         setAnalysisProgress(100);
-        setAnalysisStep(analysisSteps.length - 1);
+        const evidenceLinked = data.grounding_summary?.evidence_linked || 0;
+        const needsReview = data.grounding_summary?.needs_review || 0;
+        const contextLog = data.context
+          ? `[CONTEXT] Included ${data.context.segments_included}/${data.context.segments_available} source segments${data.context.truncated ? " (context limit reached)." : "."}`
+          : "[CONTEXT] Source-segment metadata was not returned.";
         setAnalysisLogs((prev) => [
           ...prev,
           "[OK] Gemini AI response received and parsed.",
-          `[SYSTEM] Generated ${data.questions?.length || 0} questions from the uploaded content.`,
-          `[SYSTEM] Total questions returned: ${data.total || data.questions?.length || 0}.`,
-          "[SYSTEM] Questions cover: " + flaskTypes.join(", ").replace(/_/g, " ") + ".",
+          `[SYSTEM] Generated ${data.questions?.length || 0} questions from the uploaded content (mode: ${config.mode === "formula_practice" ? "Formula Practice" : "Theory"}).`,
+          contextLog,
+          `[EVIDENCE CHECK] ${evidenceLinked} linked; ${needsReview} quarantined for educator review.`,
           "[OK] Analysis complete! Loading workspace..."
         ]);
 
         // Map Flask response questions to frontend format
-        const mappedQuestions: Question[] = (data.questions || []).map((q: any, i: number) =>
+        const mappedQuestions: Question[] = (data.questions || []).map((q, i) =>
           mapFlaskQuestionToFrontend(q, i)
         );
+        const sourceParagraphs: SourceParagraph[] = (data.source_segments || []).map((segment) => ({
+          id: segment.id,
+          text: segment.text,
+          sourceFile: segment.source_file,
+        }));
 
         // Construct the custom MockDocument with backend data
+        const fileNames = customFileObjects.map(f => f.name).join(", ");
+        const totalSizeStr = `${(customFileObjects.reduce((s, f) => s + f.size, 0) / 1024 / 1024).toFixed(2)} MB`;
         const updatedDoc: MockDocument = {
           id: "custom-doc",
-          title: customFileObject.name.replace(/\.[^/.]+$/, ""),
-          description: `Custom file processed dynamically by Gemini AI via Flask backend.`,
-          fileName: customFileObject.name,
-          fileSize: `${(customFileObject.size / 1024 / 1024).toFixed(2)} MB`,
-          paragraphs: mappedQuestions.map((q, idx) => ({
-            id: q.citation || `P${idx + 1}`,
-            text: `[Citation for Q${idx + 1}]: ${q.explanation || "See explanation below."}`
-          })),
-          questions: mappedQuestions
+          title: customFileObjects.map(f => f.name.replace(/\.[^/.]+$/, "")).join(", "),
+          description: `${customFileObjects.length} file(s) processed by Gemini AI via Flask backend.`,
+          fileName: fileNames,
+          fileSize: totalSizeStr,
+          paragraphs: sourceParagraphs,
+          questions: mappedQuestions,
+          contextInfo: data.context ? {
+            charactersIncluded: data.context.characters_included,
+            segmentsIncluded: data.context.segments_included,
+            segmentsAvailable: data.context.segments_available,
+            truncated: data.context.truncated,
+          } : undefined,
         };
 
         setTimeout(() => {
@@ -270,52 +373,26 @@ export default function Home() {
           setStudentAnswers({});
         }, 1500);
 
-      } catch (err: any) {
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : "Unknown generation error";
         clearInterval(progressInterval);
         setAnalysisLogs((prev) => [
           ...prev,
-          `[ERROR] Failed to connect to Flask backend: ${err.message}`,
-          `[SYSTEM] Please check if the Flask backend is running on ${API_BASE}`
+          `[ERROR] Generation failed: ${message}`,
+          `[SYSTEM] Verify that the Flask backend is running on ${API_BASE} and review its logs.`
         ]);
         setTimeout(() => {
-          alert(`Connection Error: ${err.message}. Make sure backend is running.`);
+          alert(`Generation error: ${message}`);
           setAppState("config");
         }, 3000);
       }
     } else {
       // Default simulated flow for preset mock documents
       setAnalysisLogs([
-        "[SYSTEM] Initializing Gemma 2B Grounded Execution Environment...",
+        "[DEMO] Loading preset questions; no live model or server evidence check is running.",
         `[SYSTEM] Source: ${selectedDoc?.fileName || "default_document"}`,
-        `[SYSTEM] Scope Constraints: Restricted to ${selectedDoc?.paragraphs.length} paragraphs.`
+        `[SYSTEM] Preset contains ${selectedDoc?.paragraphs.length || 0} source segments.`
       ]);
-
-      const interval = setInterval(() => {
-        setAnalysisProgress((prev) => {
-          const next = prev + 4;
-          if (next >= 100) {
-            clearInterval(interval);
-            setTimeout(() => {
-              if (selectedDoc) {
-                let filtered = [...selectedDoc.questions];
-                filtered = filtered.filter(q => {
-                  if (q.type === "multiple-choice" && !config.types.multipleChoice) return false;
-                  if (q.type === "short-answer" && !config.types.shortAnswer) return false;
-                  if (q.type === "fill-in-the-blank" && !config.types.fillInTheBlank) return false;
-                  return true;
-                });
-                const count = Math.min(config.questionCount, filtered.length);
-                setQuestions(filtered.slice(0, count));
-              }
-              setAppState("workspace");
-              setQuizStatus("taking");
-              setStudentAnswers({});
-            }, 600);
-            return 100;
-          }
-          return next;
-        });
-      }, 120);
     }
   };
 
@@ -354,33 +431,6 @@ export default function Home() {
 
     return () => clearInterval(interval);
   }, [appState, selectedDoc, config]);
-
-  // Handle updates to step indicator and log generation (skip if custom-doc)
-  useEffect(() => {
-    if (appState !== "analyzing") return;
-    if (selectedDoc?.id === "custom-doc") return;
-
-    const stepIndex = Math.min(
-      Math.floor((analysisProgress / 100) * analysisSteps.length),
-      analysisSteps.length - 1
-    );
-    setAnalysisStep(stepIndex);
-
-    const stepLogs = [
-      `[OK] File ingestion complete. Total tokens parsed: ${512 + stepIndex * 240}`,
-      `[INFO] Created local hashes for paragraph vectors [P1] to [P${selectedDoc?.paragraphs.length}].`,
-      `[AUDIT] Temperature set to 0.00. Sampling overrides locked. Creativity parameter: DISABLED.`,
-      `[BOUNDS CHECK] Auditing generated outputs. Verified 0 external entity leaks.`,
-      `[SYSTEM] Formatting output schemas. Compiling correct answers and citation offsets.`
-    ];
-
-    if (analysisProgress > 0 && analysisProgress % 20 === 0) {
-      const idx = Math.floor(analysisProgress / 20) - 1;
-      if (stepLogs[idx]) {
-        setAnalysisLogs((prev) => [...prev, stepLogs[idx]]);
-      }
-    }
-  }, [analysisProgress, appState]);
 
   // Scroll terminal logs to bottom
   useEffect(() => {
@@ -422,7 +472,7 @@ export default function Home() {
 
   const handleSubmitQuiz = () => {
     let score = 0;
-    questions.forEach((q) => {
+    studentQuestions.forEach((q) => {
       const studentAns = (studentAnswers[q.id] || "").trim().toLowerCase();
       const correctAns = q.correctAnswer.trim().toLowerCase();
 
@@ -449,8 +499,16 @@ export default function Home() {
 
   const handleSaveEdit = () => {
     if (!editForm) return;
+    const invalidatedEdit: Question = {
+      ...editForm,
+      groundingStatus: "not_checked",
+      groundingReason: "Edited after validation. Re-generate or re-audit before using this question with students.",
+      citationVerified: false,
+      curriculumAligned: false,
+      outOfBounds: true,
+    };
     setQuestions((prev) =>
-      prev.map((q) => (q.id === editForm.id ? { ...editForm } : q))
+      prev.map((q) => (q.id === editForm.id ? invalidatedEdit : q))
     );
     setEditingQuestionId(null);
     setEditForm(null);
@@ -461,18 +519,30 @@ export default function Home() {
   };
 
   const handleExport = (format: "json" | "markdown") => {
+    const exportableQuestions = questions.filter(
+      (question) => question.groundingStatus === "evidence_linked",
+    );
+    if (exportableQuestions.length === 0) {
+      alert("No evidence-linked questions are available to export.");
+      return;
+    }
+
     const exportData = {
       documentTitle: selectedDoc?.title,
       fileName: selectedDoc?.fileName,
-      generatedQuestions: questions.map((q) => ({
+      auditPolicy: "Evidence-linked questions only. Exact quote matching verifies provenance, not source truth.",
+      excludedQuestionCount: questions.length - exportableQuestions.length,
+      generatedQuestions: exportableQuestions.map((q) => ({
         id: q.id,
         type: q.type,
         question: q.questionText,
         options: q.options || null,
         answer: q.correctAnswer,
-        citation: `[P${q.citation}]`,
+        citation: q.citation ? `[${q.citation}]` : null,
+        evidence: q.evidence || [],
         explanation: q.explanation,
-        compliant: !q.outOfBounds
+        groundingStatus: q.groundingStatus,
+        groundingReason: q.groundingReason,
       }))
     };
 
@@ -486,7 +556,8 @@ export default function Home() {
       fileType = "text/markdown";
       extension = "md";
       fileContent = `# EXAM PAPER: ${exportData.documentTitle}\nSource Document: ${exportData.fileName}\n\n`;
-      questions.forEach((q, idx) => {
+      fileContent += `Evidence policy: exact source-quote match (provenance check; not a factual guarantee)\n\n`;
+      exportableQuestions.forEach((q, idx) => {
         fileContent += `## Question ${idx + 1} (${q.type})\n${q.questionText}\n\n`;
         if (q.options) {
           q.options.forEach((opt, oIdx) => {
@@ -496,6 +567,9 @@ export default function Home() {
         }
         fileContent += `* **Answer**: ${q.correctAnswer}\n`;
         fileContent += `* **Citation**: [${q.citation}]\n`;
+        (q.evidence || []).forEach((evidence) => {
+          fileContent += `* **Evidence [${evidence.sourceId}]**: "${evidence.quote}"\n`;
+        });
         fileContent += `* **Explanation**: ${q.explanation}\n\n`;
         fileContent += `---\n\n`;
       });
@@ -518,11 +592,12 @@ export default function Home() {
   // Helper stats for Educator Dashboard
   const stats = useMemo(() => {
     const total = questions.length;
-    const compliant = questions.filter(q => !q.outOfBounds).length;
-    const hallucinations = total - compliant;
-    const alignmentRate = total > 0 ? Math.round((compliant / total) * 100) : 100;
+    const evidenceLinked = questions.filter(q => q.groundingStatus === "evidence_linked").length;
+    const notLinked = total - evidenceLinked;
+    const quarantined = questions.filter(q => q.outOfBounds).length;
+    const evidenceCoverage = total > 0 ? Math.round((evidenceLinked / total) * 100) : 0;
 
-    return { total, compliant, hallucinations, alignmentRate };
+    return { total, evidenceLinked, notLinked, quarantined, evidenceCoverage };
   }, [questions]);
 
   return (
@@ -611,6 +686,7 @@ export default function Home() {
             <div className="border border-dashed border-[var(--color-text-muted)]/20 bg-[var(--color-bg-surface)]/40 rounded-xl p-8 text-center hover:border-indigo-500/50 transition-colors relative group">
               <input
                 type="file"
+                multiple
                 accept=".pdf,.docx,.txt"
                 onChange={handleCustomFileUpload}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
@@ -622,9 +698,28 @@ export default function Home() {
                 <div>
                   <p className="text-sm font-semibold text-white">{t("upload.dropzone")}</p>
                   <p className="text-xs text-text-muted mt-1">{t("upload.supported")}</p>
+                  <p className="text-xs text-indigo-400/70 mt-1">Max 25 MB per file &bull; Max 500 MB total</p>
                 </div>
               </div>
             </div>
+
+            {/* Uploaded files list */}
+            {customFiles.length > 0 && (
+              <div className="border border-indigo-500/20 bg-indigo-500/5 rounded-xl p-4 space-y-2">
+                <div className="flex items-center gap-2 text-indigo-400">
+                  <FileCheck className="h-4 w-4" />
+                  <span className="text-xs font-semibold">{customFiles.length} file(s) selected</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {customFiles.map((f, i) => (
+                    <div key={i} className="flex items-center justify-between bg-[var(--color-bg-surface)]/70 border border-[var(--color-text-muted)]/10 rounded-lg px-3 py-2">
+                      <span className="text-xs text-[var(--color-text-primary)] truncate max-w-[180px]">{f.name}</span>
+                      <span className="text-[10px] font-mono text-[var(--color-text-muted)]">{f.size}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Mock/Preset Documents selector */}
             <div className="space-y-4">
@@ -696,15 +791,15 @@ export default function Home() {
                 </div>
                 <input
                   type="range"
-                  min="2"
-                  max={selectedDoc.questions.length}
+                  min="1"
+                  max={selectedDoc.id === "custom-doc" ? 30 : Math.max(selectedDoc.questions.length, 2)}
                   value={config.questionCount}
                   onChange={(e) => setConfig({ ...config, questionCount: parseInt(e.target.value) })}
                   className="w-full h-1.5 bg-[var(--color-text-muted)]/20 rounded-lg appearance-none cursor-pointer accent-indigo-500"
                 />
                 <div className="flex justify-between text-[10px] text-[var(--color-text-muted)] font-mono">
                   <span>{t("config.min")}</span>
-                  <span>{selectedDoc.questions.length} {t("config.max")}</span>
+                  <span>{selectedDoc.id === "custom-doc" ? "30" : selectedDoc.questions.length} {t("config.max")}</span>
                 </div>
               </div>
 
@@ -762,48 +857,60 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* Strictness Controls */}
+              {/* ── Generation Mode ── */}
+              <div className="space-y-3">
+                <label className="text-sm font-semibold text-[var(--color-text-primary)] block">{t("config.mode")}</label>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setConfig({ ...config, mode: "theory" })}
+                    className={`flex-1 p-4 rounded-xl border text-left transition-all active:scale-98 ${config.mode === "theory"
+                      ? "border-blue-500/60 bg-blue-500/10"
+                      : "border-[var(--color-text-muted)]/15 bg-[var(--color-bg-panel)] hover:border-[var(--color-text-muted)]/25"
+                      }`}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <BookOpen className={`h-4 w-4 ${config.mode === "theory" ? "text-blue-400" : "text-[var(--color-text-muted)]"}`} />
+                      <span className="text-xs font-bold text-[var(--color-text-primary)]">{t("config.modeTheory")}</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--color-text-secondary)]">{t("config.modeTheoryDesc")}</p>
+                  </button>
+                  <button
+                    onClick={() => setConfig({ ...config, mode: "formula_practice" })}
+                    className={`flex-1 p-4 rounded-xl border text-left transition-all active:scale-98 ${config.mode === "formula_practice"
+                      ? "border-emerald-500/60 bg-emerald-500/10"
+                      : "border-[var(--color-text-muted)]/15 bg-[var(--color-bg-panel)] hover:border-[var(--color-text-muted)]/25"
+                      }`}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <Sparkles className={`h-4 w-4 ${config.mode === "formula_practice" ? "text-emerald-400" : "text-[var(--color-text-muted)]"}`} />
+                      <span className="text-xs font-bold text-[var(--color-text-primary)]">{t("config.modeFormula")}</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--color-text-secondary)]">{t("config.modeFormulaDesc")}</p>
+                  </button>
+                </div>
+              </div>
+
+              {/* Evidence policy */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-sm font-semibold text-[var(--color-text-primary)]">{t("config.strictness")}</label>
                   <span className="flex items-center text-[10px] font-mono text-indigo-400 uppercase">
-                    <Lock className="h-3 w-3 mr-1" /> {t("config.groundedMode")}
+                    <Lock className="h-3 w-3 mr-1" /> Server enforced
                   </span>
                 </div>
 
-                <div className="space-y-2">
-                  <div
-                    onClick={() => setConfig({ ...config, strictness: "absolute-grounded" })}
-                    className={`border p-4 rounded-xl cursor-pointer transition-all active:scale-98 ${config.strictness === "absolute-grounded"
-                      ? "border-indigo-500/60 bg-indigo-500/10"
-                      : "border-[var(--color-text-muted)]/15 bg-[var(--color-bg-panel)] hover:border-[var(--color-text-muted)]/25"
-                      }`}
-                  >
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-xs font-bold text-[var(--color-text-primary)] flex items-center">
-                        {t("config.absoluteTitle")}
-                      </span>
-                      <span className="text-[9px] bg-indigo-500/15 text-indigo-300 border border-indigo-500/20 px-1.5 rounded uppercase font-mono">{t("config.recommended")}</span>
-                    </div>
-                    <p className="text-xs text-[var(--color-text-secondary)]">
-                      {t("config.absoluteDesc")}
-                    </p>
-                  </div>
-
-                  <div
-                    onClick={() => setConfig({ ...config, strictness: "high-rigor" })}
-                    className={`border p-4 rounded-xl cursor-pointer transition-all active:scale-98 ${config.strictness === "high-rigor"
-                      ? "border-indigo-500/60 bg-indigo-500/10"
-                      : "border-[var(--color-text-muted)]/15 bg-[var(--color-bg-panel)] hover:border-[var(--color-text-muted)]/25"
-                      }`}
-                  >
-                    <span className="text-xs font-bold text-[var(--color-text-primary)] block mb-1">
-                      {t("config.highRigorTitle")}
+                <div className="border border-indigo-500/60 bg-indigo-500/10 p-4 rounded-xl">
+                  <div className="flex justify-between items-center mb-1">
+                    <span className="text-xs font-bold text-[var(--color-text-primary)]">
+                      {t("config.absoluteTitle")}
                     </span>
-                    <p className="text-xs text-[var(--color-text-secondary)]">
-                      {t("config.highRigorDesc")}
-                    </p>
+                    <span className="text-[9px] bg-indigo-500/15 text-indigo-300 border border-indigo-500/20 px-1.5 rounded uppercase font-mono">
+                      Required
+                    </span>
                   </div>
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {t("config.absoluteDesc")}
+                  </p>
                 </div>
               </div>
             </div>
@@ -868,7 +975,7 @@ export default function Home() {
 
             {/* Checklist Step */}
             <div className="border border-white/5 bg-[#111827]/40 rounded-xl p-5 space-y-3">
-              {analysisSteps.map((step, idx) => {
+              {ANALYSIS_STEPS.map((step, idx) => {
                 const isDone = analysisStep > idx;
                 const isActive = analysisStep === idx;
                 return (
@@ -914,6 +1021,11 @@ export default function Home() {
               <div className="bg-indigo-950/20 border border-indigo-950 rounded-lg p-3 text-xs text-indigo-200 leading-relaxed">
                 <strong>{t("workspace.strictBoundary")}</strong>
               </div>
+              {selectedDoc.contextInfo?.truncated && (
+                <div className="bg-amber-950/20 border border-amber-800/40 rounded-lg p-3 text-xs text-amber-200 leading-relaxed">
+                  Context limit reached: {selectedDoc.contextInfo.segmentsIncluded} of {selectedDoc.contextInfo.segmentsAvailable} source segments were sent to the model. Excluded segments cannot support generated questions.
+                </div>
+              )}
 
               {/* Paragraphs body */}
               <div
@@ -932,13 +1044,20 @@ export default function Home() {
                         : "border-white/5 bg-gray-900/40 hover:border-white/10"
                         }`}
                     >
-                      <span className={`absolute top-3 left-3 text-[10px] font-bold font-mono px-2 py-0.5 rounded ${isActive
-                        ? "bg-indigo-600 text-white"
-                        : "bg-gray-950 border border-white/5 text-text-secondary"
-                        }`}>
-                        {p.id}
-                      </span>
-                      <p className="text-xs text-text-secondary leading-relaxed pl-12 pt-0.5">
+                      <div className="flex items-center justify-between gap-3 mb-2">
+                        <span className={`text-[10px] font-bold font-mono px-2 py-0.5 rounded ${isActive
+                          ? "bg-indigo-600 text-white"
+                          : "bg-gray-950 border border-white/5 text-text-secondary"
+                          }`}>
+                          {p.id}
+                        </span>
+                        {p.sourceFile && (
+                          <span className="text-[9px] font-mono text-text-muted truncate" title={p.sourceFile}>
+                            {p.sourceFile}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-text-secondary leading-relaxed">
                         {p.text}
                       </p>
                     </div>
@@ -963,7 +1082,7 @@ export default function Home() {
                       <div className="flex items-center space-x-2">
                         <span className="text-xs text-text-secondary">{t("workspace.result")}:</span>
                         <span className="text-sm font-mono font-bold bg-indigo-950/60 border border-indigo-900 text-indigo-400 rounded-md px-2.5 py-0.5">
-                          {studentScore} / {questions.length} ({Math.round((studentScore / questions.length) * 100)}%)
+                          {studentScore} / {studentQuestions.length} ({studentQuestions.length > 0 ? Math.round((studentScore / studentQuestions.length) * 100) : 0}%)
                         </span>
                       </div>
                     )}
@@ -971,7 +1090,12 @@ export default function Home() {
 
                   {/* Active quiz questions */}
                   <div className="flex-1 overflow-y-auto pr-2 space-y-5 max-h-[58vh]">
-                    {questions.map((q, idx) => {
+                    {studentQuestions.length === 0 && (
+                      <div className="border border-amber-700/40 bg-amber-950/20 rounded-xl p-5 text-sm text-amber-200 leading-relaxed">
+                        No questions passed the evidence gate. Open Educator Audit to review the quarantined drafts and their validation reasons.
+                      </div>
+                    )}
+                    {studentQuestions.map((q, idx) => {
                       const ans = studentAnswers[q.id] || "";
                       const isGraded = quizStatus === "submitted";
                       const isCorrect = q.type === "multiple-choice"
@@ -1074,12 +1198,19 @@ export default function Home() {
                             <div className="bg-gray-900/70 border border-white/5 rounded-xl p-3.5 text-[11px] leading-relaxed text-text-secondary mt-2">
                               <p className="mb-1 text-white font-semibold">Grounded Explanation:</p>
                               <p>{q.explanation}</p>
-                              {q.outOfBounds && (
-                                <div className="mt-2 text-rose-400 bg-rose-950/15 border border-rose-950/50 rounded-lg p-2 flex items-start space-x-2">
-                                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
-                                  <span>
-                                    <strong>Out-of-Bounds Alert:</strong> This question represents an AI Hallucination because it queries context vectors not documented in the source segments.
-                                  </span>
+                              {q.evidence && q.evidence.length > 0 && (
+                                <div className="mt-3 space-y-2">
+                                  <p className="text-[10px] font-mono uppercase text-emerald-300">Matched source evidence</p>
+                                  {q.evidence.map((evidence, evidenceIndex) => (
+                                    <button
+                                      key={`${evidence.sourceId}-${evidenceIndex}`}
+                                      onClick={() => handleScrollToCitation(evidence.sourceId)}
+                                      className="block w-full text-left rounded-lg border border-emerald-900/50 bg-emerald-950/20 p-2.5 hover:border-emerald-700 transition-colors"
+                                    >
+                                      <span className="font-mono text-emerald-300">[{evidence.sourceId}]</span>{" "}
+                                      <span>&ldquo;{evidence.quote}&rdquo;</span>
+                                    </button>
+                                  ))}
                                 </div>
                               )}
                             </div>
@@ -1092,13 +1223,16 @@ export default function Home() {
                   {/* Submission and Retake Actions */}
                   <div className="pt-2 border-t border-white/5 flex items-center justify-between">
                     <span className="text-xs text-text-muted">
-                      {quizStatus === "taking" ? "All questions are strictly cited." : "Practice exam complete."}
+                      {quizStatus === "taking"
+                        ? `${studentQuestions.length} evidence-linked question${studentQuestions.length === 1 ? "" : "s"} ready; review items are quarantined.`
+                        : "Practice exam complete."}
                     </span>
 
                     {quizStatus === "taking" ? (
                       <button
                         onClick={handleSubmitQuiz}
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2.5 px-6 rounded-lg transition-all active:scale-98"
+                        disabled={studentQuestions.length === 0}
+                        className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold py-2.5 px-6 rounded-lg transition-all active:scale-98"
                       >
                         {t("workspace.submit")}
                       </button>
@@ -1126,39 +1260,41 @@ export default function Home() {
                       <span className="text-lg font-bold text-white font-mono">{stats.total}</span>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[10px] text-text-muted block font-mono">STRICTLY COMPLIANT</span>
-                      <span className="text-lg font-bold text-emerald-400 font-mono">{stats.compliant}</span>
+                      <span className="text-[10px] text-text-muted block font-mono">EVIDENCE LINKED</span>
+                      <span className="text-lg font-bold text-emerald-400 font-mono">{stats.evidenceLinked}</span>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[10px] text-text-muted block font-mono">OOB LEAK DETECTED</span>
-                      <span className={`text-lg font-bold font-mono ${stats.hallucinations > 0 ? "text-rose-400" : "text-text-muted"}`}>
-                        {stats.hallucinations}
+                      <span className="text-[10px] text-text-muted block font-mono">NOT EVIDENCE-LINKED</span>
+                      <span className={`text-lg font-bold font-mono ${stats.notLinked > 0 ? "text-amber-400" : "text-text-muted"}`}>
+                        {stats.notLinked}
                       </span>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[10px] text-text-muted block font-mono">ALIGNMENT RATE</span>
-                      <span className="text-lg font-bold text-indigo-400 font-mono">{stats.alignmentRate}%</span>
+                      <span className="text-[10px] text-text-muted block font-mono">EVIDENCE COVERAGE</span>
+                      <span className="text-lg font-bold text-indigo-400 font-mono">{stats.evidenceCoverage}%</span>
                     </div>
                   </div>
 
                   {/* Compliance Warnings Banner */}
-                  {stats.hallucinations > 0 && (
-                    <div className="bg-rose-950/20 border border-rose-900/40 rounded-xl p-4 flex items-start justify-between space-x-3">
+                  {stats.notLinked > 0 && (
+                    <div className="bg-amber-950/20 border border-amber-800/40 rounded-xl p-4 flex items-start justify-between space-x-3">
                       <div className="flex items-start space-x-3">
-                        <AlertTriangle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
+                        <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
                         <div>
-                          <h4 className="text-xs font-bold text-white">Out-of-Bounds Hallucinations Detected</h4>
-                          <p className="text-[11px] text-rose-300/80 mt-0.5 leading-relaxed">
-                            {stats.hallucinations} questions references facts outside the uploaded context document. Prune them below to maintain 100% curriculum bounds.
+                          <h4 className="text-xs font-bold text-white">Questions require evidence review</h4>
+                          <p className="text-[11px] text-amber-200/80 mt-0.5 leading-relaxed">
+                            {stats.notLinked} question{stats.notLinked === 1 ? "" : "s"} are not evidence-linked. Failed or edited live items are quarantined; preset demo items remain marked as not checked. Only evidence-linked questions are exported.
                           </p>
                         </div>
                       </div>
-                      <button
-                        onClick={handlePruneOutOfBounds}
-                        className="bg-rose-900/60 hover:bg-rose-800 border border-rose-700/50 text-[10px] font-bold text-white px-3 py-1.5 rounded-lg transition-all shrink-0 active:scale-98"
-                      >
-                        Prune Hallucinations
-                      </button>
+                      {stats.quarantined > 0 && (
+                        <button
+                          onClick={handlePruneOutOfBounds}
+                          className="bg-amber-900/60 hover:bg-amber-800 border border-amber-700/50 text-[10px] font-bold text-white px-3 py-1.5 rounded-lg transition-all shrink-0 active:scale-98"
+                        >
+                          Remove review items
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -1184,21 +1320,29 @@ export default function Home() {
                             </div>
 
                             <div className="flex items-center space-x-2">
-                              {q.outOfBounds ? (
-                                <span className="text-[9px] font-mono font-bold bg-rose-950 text-rose-300 border border-rose-900 px-2 py-0.5 rounded">
-                                  HALLUCINATION RISK
+                              {q.groundingStatus === "evidence_linked" ? (
+                                <span className="text-[9px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-900 px-2 py-0.5 rounded">
+                                  EVIDENCE LINKED
+                                </span>
+                              ) : q.groundingStatus === "not_checked" ? (
+                                <span className="text-[9px] font-mono font-bold bg-slate-900 text-slate-300 border border-slate-700 px-2 py-0.5 rounded">
+                                  NOT CHECKED
                                 </span>
                               ) : (
-                                <span className="text-[9px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-900 px-2 py-0.5 rounded">
-                                  100% ALIGNED
+                                <span className="text-[9px] font-mono font-bold bg-amber-950 text-amber-300 border border-amber-900 px-2 py-0.5 rounded">
+                                  NEEDS REVIEW
                                 </span>
                               )}
-                              <button
-                                onClick={() => handleScrollToCitation(q.citation)}
-                                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-900 hover:bg-indigo-900 hover:text-white transition-all active:scale-98"
-                              >
-                                Citation: [{q.citation}]
-                              </button>
+                              {q.citation ? (
+                                <button
+                                  onClick={() => handleScrollToCitation(q.citation)}
+                                  className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-900 hover:bg-indigo-900 hover:text-white transition-all active:scale-98"
+                                >
+                                  Citation: [{q.citation}]
+                                </button>
+                              ) : (
+                                <span className="text-[10px] font-mono text-amber-300">No citation</span>
+                              )}
                             </div>
                           </div>
 
@@ -1291,11 +1435,30 @@ export default function Home() {
                                 </p>
                               )}
 
-                              {q.outOfBounds && (
-                                <div className="text-[10px] text-rose-400 bg-rose-950/15 border border-rose-950/30 rounded-lg p-2.5 leading-relaxed">
-                                  <strong>Hallucination Fact Vector:</strong> The topic model identified an out-of-bounds entity reference. Facts regarding &quot;{q.correctAnswer}&quot; are unsupported by the loaded document.
-                                </div>
-                              )}
+                              <div className={`text-[10px] rounded-lg p-3 leading-relaxed border ${q.groundingStatus === "evidence_linked"
+                                ? "text-emerald-200 bg-emerald-950/15 border-emerald-900/40"
+                                : "text-amber-200 bg-amber-950/15 border-amber-900/40"
+                                }`}>
+                                <strong>Evidence check:</strong> {q.groundingReason || "No validation result was provided."}
+                                {q.evidence && q.evidence.length > 0 && (
+                                  <div className="mt-2 space-y-2">
+                                    {q.evidence.map((evidence, evidenceIndex) => (
+                                      <button
+                                        key={`${evidence.sourceId || "missing"}-${evidenceIndex}`}
+                                        disabled={!evidence.sourceId}
+                                        onClick={() => evidence.sourceId && handleScrollToCitation(evidence.sourceId)}
+                                        className={`block w-full text-left rounded border p-2 disabled:cursor-default ${evidence.verified
+                                          ? "border-emerald-900/50 bg-emerald-950/20"
+                                          : "border-amber-900/50 bg-amber-950/20"
+                                          }`}
+                                      >
+                                        <span className="font-mono">[{evidence.sourceId || "missing"}]</span>{" "}
+                                        &ldquo;{evidence.quote || "No quote supplied"}&rdquo;
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
 
                               <div className="pt-2 border-t border-white/5 flex items-center space-x-2.5">
                                 <button
@@ -1323,20 +1486,22 @@ export default function Home() {
                   {/* Export Controls */}
                   <div className="pt-3 border-t border-white/5 flex items-center justify-between">
                     <span className="text-xs text-text-muted font-sans">
-                      Pruned exam contains {stats.total} questions.
+                      Export includes {stats.evidenceLinked} evidence-linked question{stats.evidenceLinked === 1 ? "" : "s"}; {stats.notLinked} excluded.
                     </span>
 
                     <div className="flex space-x-2">
                       <button
                         onClick={() => handleExport("json")}
-                        className="bg-gray-900 hover:bg-gray-800 border border-white/10 text-white text-xs font-bold py-2.5 px-4 rounded-lg transition-all active:scale-98 flex items-center space-x-1.5"
+                        disabled={stats.evidenceLinked === 0}
+                        className="bg-gray-900 hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed border border-white/10 text-white text-xs font-bold py-2.5 px-4 rounded-lg transition-all active:scale-98 flex items-center space-x-1.5"
                       >
                         <Download className="h-3.5 w-3.5" />
                         <span>Export JSON</span>
                       </button>
                       <button
                         onClick={() => handleExport("markdown")}
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2.5 px-4 rounded-lg transition-all active:scale-98 flex items-center space-x-1.5"
+                        disabled={stats.evidenceLinked === 0}
+                        className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold py-2.5 px-4 rounded-lg transition-all active:scale-98 flex items-center space-x-1.5"
                       >
                         <FileCheck className="h-3.5 w-3.5" />
                         <span>Export MD Exam</span>

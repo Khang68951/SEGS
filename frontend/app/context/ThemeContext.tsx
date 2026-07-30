@@ -1,8 +1,53 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 
 type Theme = "light" | "dark";
+
+const THEME_STORAGE_KEY = "segs-theme";
+const THEME_CHANGE_EVENT = "segs-theme-change";
+const LIGHT_THEME_QUERY = "(prefers-color-scheme: light)";
+
+function getThemeSnapshot(): Theme {
+    try {
+        const stored = localStorage.getItem(THEME_STORAGE_KEY);
+        if (stored === "light" || stored === "dark") return stored;
+    } catch {
+        return "dark";
+    }
+
+    return window.matchMedia(LIGHT_THEME_QUERY).matches ? "light" : "dark";
+}
+
+function getServerThemeSnapshot(): Theme {
+    return "dark";
+}
+
+function subscribeToTheme(onStoreChange: () => void) {
+    const mediaQuery = window.matchMedia(LIGHT_THEME_QUERY);
+    const handleStorage = (event: StorageEvent) => {
+        if (event.key === THEME_STORAGE_KEY || event.key === null) {
+            onStoreChange();
+        }
+    };
+    const handleLocalChange = () => onStoreChange();
+    const handleMediaChange = () => onStoreChange();
+
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener(THEME_CHANGE_EVENT, handleLocalChange);
+    mediaQuery.addEventListener("change", handleMediaChange);
+
+    return () => {
+        window.removeEventListener("storage", handleStorage);
+        window.removeEventListener(THEME_CHANGE_EVENT, handleLocalChange);
+        mediaQuery.removeEventListener("change", handleMediaChange);
+    };
+}
+
+function persistTheme(theme: Theme) {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+    window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
+}
 
 interface ThemeContextType {
     theme: Theme;
@@ -17,29 +62,23 @@ const ThemeContext = createContext<ThemeContextType>({
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-    const [theme, setThemeState] = useState<Theme>("dark");
-    const [mounted, setMounted] = useState(false);
+    const theme = useSyncExternalStore(
+        subscribeToTheme,
+        getThemeSnapshot,
+        getServerThemeSnapshot
+    );
 
     useEffect(() => {
-        // Read from localStorage on mount
-        const stored = localStorage.getItem("segs-theme") as Theme | null;
-        const preferred = stored || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
-        setThemeState(preferred);
-        setMounted(true);
-    }, []);
-
-    useEffect(() => {
-        if (!mounted) return;
         document.documentElement.setAttribute("data-theme", theme);
-        localStorage.setItem("segs-theme", theme);
-    }, [theme, mounted]);
+        localStorage.setItem(THEME_STORAGE_KEY, theme);
+    }, [theme]);
 
     const toggleTheme = useCallback(() => {
-        setThemeState((prev) => (prev === "dark" ? "light" : "dark"));
-    }, []);
+        persistTheme(theme === "dark" ? "light" : "dark");
+    }, [theme]);
 
     const setTheme = useCallback((t: Theme) => {
-        setThemeState(t);
+        persistTheme(t);
     }, []);
 
     return (

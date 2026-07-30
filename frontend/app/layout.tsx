@@ -17,7 +17,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: "SEGS - Smart Exam Generator System",
-  description: "Strict Context-Bounding Grounded AI Exam Generator - Eliminate hallucination, ensure 100% curriculum alignment.",
+  description: "Evidence-gated AI exam generator with traceable source quotes and educator review.",
 };
 
 export default function RootLayout({
